@@ -11,6 +11,9 @@ namespace Timer
         {
             InitializeComponent();
             numericUpDownScale.Value = currentScale;
+
+            // 确保窗口显示在父窗口中央
+            this.StartPosition = FormStartPosition.CenterParent;
         }
 
         private void btnOK_Click(object sender, EventArgs e)

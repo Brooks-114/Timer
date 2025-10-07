@@ -18,7 +18,6 @@ namespace Timer
     {
         private List<CountdownItem> countdowns = new List<CountdownItem>();
         private int currentCountdownIndex = 0;
-        private bool isAlwaysVisible = false;
         private Point mouseDownLocation;
         private string dataFilePath;
         private string settingsFilePath;
@@ -86,18 +85,12 @@ namespace Timer
             // 设置位置固定状态
             isPositionFixed = (currentPositionPreset != "Custom");
 
-            // 设置始终显示状态
-            isAlwaysVisible = appSettings.AlwaysVisible;
-            alwaysVisibleToolStripMenuItem.Checked = isAlwaysVisible;
-
             // 设置开机自启动状态
             runOnStartupToolStripMenuItem.Checked = appSettings.RunOnStartup;
             SetRunOnStartup(appSettings.RunOnStartup);
 
-            if (isAlwaysVisible)
-            {
-                this.Opacity = 1.0;
-            }
+            // 应用字体和颜色设置
+            ApplyFontAndColorSettings();
 
             // 更新显示
             UpdateCountdownDisplay();
@@ -119,6 +112,56 @@ namespace Timer
 
             // 监听系统显示设置更改事件
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+        }
+
+        private void ApplyFontAndColorSettings()
+        {
+            // 应用字体设置
+            if (!string.IsNullOrEmpty(appSettings.FontName) && appSettings.FontSize > 0)
+            {
+                try
+                {
+                    FontStyle fontStyle = appSettings.FontBold ? FontStyle.Bold : FontStyle.Regular;
+                    lblCountdown.Font = new Font(appSettings.FontName, appSettings.FontSize, fontStyle);
+                    baseFontSize = appSettings.FontSize;
+                }
+                catch
+                {
+                    // 如果字体设置无效，使用默认字体
+                    lblCountdown.Font = new Font("Microsoft Sans Serif", 12f, FontStyle.Bold);
+                    baseFontSize = 12f;
+                }
+            }
+
+            // 应用文字颜色设置
+            if (!string.IsNullOrEmpty(appSettings.TextColor))
+            {
+                try
+                {
+                    lblCountdown.ForeColor = ColorTranslator.FromHtml(appSettings.TextColor);
+                }
+                catch
+                {
+                    // 如果颜色设置无效，使用默认颜色
+                    lblCountdown.ForeColor = Color.Black;
+                }
+            }
+
+            // 应用背景颜色设置
+            if (!string.IsNullOrEmpty(appSettings.BackgroundColor))
+            {
+                try
+                {
+                    this.BackColor = ColorTranslator.FromHtml(appSettings.BackgroundColor);
+                    lblCountdown.BackColor = ColorTranslator.FromHtml(appSettings.BackgroundColor);
+                }
+                catch
+                {
+                    // 如果颜色设置无效，使用默认颜色
+                    this.BackColor = SystemColors.Control;
+                    lblCountdown.BackColor = SystemColors.Control;
+                }
+            }
         }
 
         private void SystemEvents_DisplaySettingsChanged(object sender, EventArgs e)
@@ -306,11 +349,19 @@ namespace Timer
                 // 更新当前设置
                 appSettings.WindowLocation = this.Location;
                 appSettings.WindowSize = this.Size;
-                appSettings.AlwaysVisible = isAlwaysVisible;
                 appSettings.RunOnStartup = runOnStartupToolStripMenuItem.Checked;
                 appSettings.CurrentCountdownIndex = currentCountdownIndex;
                 appSettings.PositionPreset = currentPositionPreset;
                 appSettings.ScaleFactor = currentScaleFactor;
+
+                // 保存字体设置
+                appSettings.FontName = lblCountdown.Font.FontFamily.Name;
+                appSettings.FontSize = lblCountdown.Font.Size;
+                appSettings.FontBold = lblCountdown.Font.Bold;
+
+                // 保存颜色设置
+                appSettings.TextColor = ColorTranslator.ToHtml(lblCountdown.ForeColor);
+                appSettings.BackgroundColor = ColorTranslator.ToHtml(this.BackColor);
 
                 XmlSerializer serializer = new XmlSerializer(typeof(AppSettings));
                 using (FileStream stream = new FileStream(settingsFilePath, FileMode.Create))
@@ -389,7 +440,7 @@ namespace Timer
 
             // 设置字体大小，根据缩放因子调整
             float scaledFontSize = baseFontSize * currentScaleFactor;
-            lblCountdown.Font = new Font(lblCountdown.Font.FontFamily, scaledFontSize, FontStyle.Bold);
+            lblCountdown.Font = new Font(lblCountdown.Font.FontFamily, scaledFontSize, lblCountdown.Font.Style);
             lblCountdown.TextAlign = ContentAlignment.MiddleCenter;
 
             // 调整窗体大小以适应文本，考虑缩放因子
@@ -442,41 +493,6 @@ namespace Timer
             UpdateCountdownDisplay();
         }
 
-        private void timerAutoHide_Tick(object sender, EventArgs e)
-        {
-            if (!isAlwaysVisible && !this.Bounds.Contains(Cursor.Position))
-            {
-                this.Hide();
-                timerAutoHide.Stop();
-            }
-        }
-
-        private void Form1_MouseEnter(object sender, EventArgs e)
-        {
-            timerAutoHide.Stop();
-        }
-
-        private void Form1_MouseLeave(object sender, EventArgs e)
-        {
-            if (!isAlwaysVisible)
-            {
-                timerAutoHide.Start();
-            }
-        }
-
-        private void lblCountdown_MouseEnter(object sender, EventArgs e)
-        {
-            this.Opacity = 1.0;
-        }
-
-        private void lblCountdown_MouseLeave(object sender, EventArgs e)
-        {
-            if (!isAlwaysVisible)
-            {
-                this.Opacity = 0.8;
-            }
-        }
-
         private void Form1_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left && !isPositionFixed)
@@ -519,8 +535,15 @@ namespace Timer
 
         private void addCountdownToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            // 临时关闭TopMost属性，确保编辑窗口可见
+            this.TopMost = false;
+
             using (CountdownForm form = new CountdownForm())
             {
+                // 设置编辑窗口的Owner为当前窗口，确保它显示在主窗口之上
+                form.Owner = this;
+                form.StartPosition = FormStartPosition.CenterParent;
+
                 if (form.ShowDialog() == DialogResult.OK)
                 {
                     countdowns.Add(form.Countdown);
@@ -531,6 +554,9 @@ namespace Timer
                     SaveSettings();
                 }
             }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
         }
 
         private void editCountdownToolStripMenuItem_Click(object sender, EventArgs e)
@@ -547,8 +573,15 @@ namespace Timer
                 return;
             }
 
+            // 临时关闭TopMost属性，确保编辑窗口可见
+            this.TopMost = false;
+
             using (CountdownForm form = new CountdownForm(countdowns[currentCountdownIndex]))
             {
+                // 设置编辑窗口的Owner为当前窗口，确保它显示在主窗口之上
+                form.Owner = this;
+                form.StartPosition = FormStartPosition.CenterParent;
+
                 if (form.ShowDialog() == DialogResult.OK)
                 {
                     countdowns[currentCountdownIndex] = form.Countdown;
@@ -557,6 +590,9 @@ namespace Timer
                     SaveCountdowns();
                 }
             }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
         }
 
         private void deleteCountdownToolStripMenuItem_Click(object sender, EventArgs e)
@@ -636,9 +672,16 @@ namespace Timer
 
         private void customScaleToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            // 临时关闭TopMost属性，确保自定义缩放窗口可见
+            this.TopMost = false;
+
             // 使用C#原生的方式实现自定义缩放输入
             using (CustomScaleForm scaleForm = new CustomScaleForm((int)(currentScaleFactor * 100)))
             {
+                // 设置自定义缩放窗口的Owner为当前窗口
+                scaleForm.Owner = this;
+                scaleForm.StartPosition = FormStartPosition.CenterParent;
+
                 if (scaleForm.ShowDialog() == DialogResult.OK)
                 {
                     float scale = scaleForm.ScaleValue;
@@ -655,6 +698,75 @@ namespace Timer
                     }
                 }
             }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
+        }
+
+        private void fontToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            // 临时关闭TopMost属性，确保字体对话框可见
+            this.TopMost = false;
+
+            // 设置字体对话框的当前字体
+            fontDialog.Font = lblCountdown.Font;
+
+            if (fontDialog.ShowDialog() == DialogResult.OK)
+            {
+                // 应用新字体
+                lblCountdown.Font = fontDialog.Font;
+                baseFontSize = lblCountdown.Font.Size;
+
+                // 更新显示并保存设置
+                UpdateCountdownDisplay();
+                SaveSettings();
+            }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
+        }
+
+        private void textColorToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            // 临时关闭TopMost属性，确保颜色对话框可见
+            this.TopMost = false;
+
+            // 设置颜色对话框的当前颜色
+            colorDialog.Color = lblCountdown.ForeColor;
+
+            if (colorDialog.ShowDialog() == DialogResult.OK)
+            {
+                // 应用新颜色
+                lblCountdown.ForeColor = colorDialog.Color;
+
+                // 保存设置
+                SaveSettings();
+            }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
+        }
+
+        private void backgroundColorToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            // 临时关闭TopMost属性，确保颜色对话框可见
+            this.TopMost = false;
+
+            // 设置颜色对话框的当前颜色
+            colorDialog.Color = this.BackColor;
+
+            if (colorDialog.ShowDialog() == DialogResult.OK)
+            {
+                // 应用新背景颜色
+                this.BackColor = colorDialog.Color;
+                lblCountdown.BackColor = colorDialog.Color;
+
+                // 保存设置
+                SaveSettings();
+            }
+
+            // 恢复TopMost属性
+            this.TopMost = true;
         }
 
         private void aboutToolStripMenuItem_Click(object sender, EventArgs e)
@@ -673,21 +785,6 @@ namespace Timer
             {
                 MessageBox.Show($"无法打开GitHub页面: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        }
-
-        private void alwaysVisibleToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            isAlwaysVisible = alwaysVisibleToolStripMenuItem.Checked;
-            if (isAlwaysVisible)
-            {
-                this.Opacity = 1.0;
-                timerAutoHide.Stop();
-            }
-            else
-            {
-                this.Opacity = 0.8;
-            }
-            SaveSettings();
         }
 
         private void runOnStartupToolStripMenuItem_Click(object sender, EventArgs e)
@@ -737,21 +834,37 @@ namespace Timer
     {
         public Point WindowLocation { get; set; }
         public Size WindowSize { get; set; }
-        public bool AlwaysVisible { get; set; }
         public bool RunOnStartup { get; set; }
         public int CurrentCountdownIndex { get; set; }
         public string PositionPreset { get; set; }
         public float ScaleFactor { get; set; }
 
+        // 字体设置
+        public string FontName { get; set; }
+        public float FontSize { get; set; }
+        public bool FontBold { get; set; }
+
+        // 颜色设置
+        public string TextColor { get; set; }
+        public string BackgroundColor { get; set; }
+
         public AppSettings()
         {
             WindowLocation = new Point(0, 0);
             WindowSize = new Size(0, 0);
-            AlwaysVisible = false;
             RunOnStartup = false;
             CurrentCountdownIndex = 0;
             PositionPreset = "BottomRight";
             ScaleFactor = 1.0f;
+
+            // 默认字体设置
+            FontName = "Microsoft Sans Serif";
+            FontSize = 12f;
+            FontBold = true;
+
+            // 默认颜色设置
+            TextColor = ColorTranslator.ToHtml(Color.Black);
+            BackgroundColor = ColorTranslator.ToHtml(SystemColors.Control);
         }
     }
 }
