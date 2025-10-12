@@ -1,11 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.IO;
 using System.Xml.Serialization;
@@ -26,13 +21,83 @@ namespace Timer
         private string currentPositionPreset = "Custom";
         private float currentScaleFactor = 1.0f;
         private bool isPositionFixed = false;
-        private float baseFontSize = 12.0f; // 基础字体大小
+        private float baseFontSize = 12.0f;
+
+        // 使用属性封装边界控制
+        private int left;
+        private int top;
+
+        public new int Left
+        {
+            get 
+            { 
+                return left; 
+            }
+            set
+            {
+                // 获取所有屏幕的总工作区域
+                Rectangle WorkingArea = GetTotalWorkingArea();
+
+                // 检查左边界
+                if (value < WorkingArea.Left)
+                {
+                    left = WorkingArea.Left;
+                }
+                // 检查右边界
+                else if (value > WorkingArea.Right - this.Width)
+                {
+                    left = WorkingArea.Right - this.Width;
+                }
+                // 正常情况，直接使用传入的值
+                else
+                {
+                    left = value;
+                }
+
+                base.Left = left;
+            }
+        }
+
+        public new int Top
+        {
+            get 
+            { 
+                return top; 
+            }
+            set
+            {
+                // 获取所有屏幕的总工作区域
+                Rectangle WorkingArea = GetTotalWorkingArea();
+
+                // 检查上边界
+                if (value < WorkingArea.Top)
+                {
+                    top = WorkingArea.Top;
+                }
+                // 检查下边界
+                else if (value > WorkingArea.Bottom - this.Height)
+                {
+                    top = WorkingArea.Bottom - this.Height;
+                }
+                // 正常情况，直接使用传入的值
+                else
+                {
+                    top = value;
+                }
+
+                base.Top = top;
+            }
+        }
 
         public Form1()
         {
             InitializeComponent();
             dataFilePath = Path.Combine(Application.StartupPath, "countdowns.xml");
             settingsFilePath = Path.Combine(Application.StartupPath, "settings.xml");
+
+            // 初始化位置属性
+            top = base.Top;
+            left = base.Left;
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -99,6 +164,15 @@ namespace Timer
             if (appSettings.WindowLocation.X != 0 || appSettings.WindowLocation.Y != 0)
             {
                 this.Location = appSettings.WindowLocation;
+                this.left = this.Location.X;
+                this.top = this.Location.Y;
+
+                // 如果位置被调整，保存新的位置
+                if (this.Location != appSettings.WindowLocation)
+                {
+                    appSettings.WindowLocation = this.Location;
+                    SaveSettings();
+                }
             }
             else
             {
@@ -112,6 +186,18 @@ namespace Timer
 
             // 监听系统显示设置更改事件
             SystemEvents.DisplaySettingsChanged += SystemEvents_DisplaySettingsChanged;
+        }
+
+        private Rectangle GetTotalWorkingArea()
+        {
+            Rectangle totalArea = Screen.PrimaryScreen.WorkingArea;
+
+            foreach (Screen screen in Screen.AllScreens)
+            {
+                totalArea = Rectangle.Union(totalArea, screen.WorkingArea);
+            }
+
+            return totalArea;
         }
 
         private void ApplyFontAndColorSettings()
@@ -485,10 +571,13 @@ namespace Timer
                     }
                 };
                 switchCountdownToolStripMenuItem.DropDownItems.Add(item);
+
+                this.Left += 0;
+                this.Top += 0;
             }
         }
 
-        private void timerUpdate_Tick(object sender, EventArgs e)
+        private void TimerUpdate_Tick(object sender, EventArgs e)
         {
             UpdateCountdownDisplay();
         }
@@ -524,7 +613,7 @@ namespace Timer
             }
         }
 
-        private void lblCountdown_MouseMove(object sender, MouseEventArgs e)
+        private void LblCountdown_MouseMove(object sender, MouseEventArgs e)
         {
             if (isDragging && e.Button == MouseButtons.Left && !isPositionFixed)
             {
@@ -533,7 +622,7 @@ namespace Timer
             }
         }
 
-        private void addCountdownToolStripMenuItem_Click(object sender, EventArgs e)
+        private void AddCountdownToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 临时关闭TopMost属性，确保编辑窗口可见
             this.TopMost = false;
@@ -559,7 +648,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void editCountdownToolStripMenuItem_Click(object sender, EventArgs e)
+        private void EditCountdownToolStripMenuItem_Click(object sender, EventArgs e)
         {
             if (countdowns.Count == 0) return;
 
@@ -595,7 +684,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void deleteCountdownToolStripMenuItem_Click(object sender, EventArgs e)
+        private void DeleteCountdownToolStripMenuItem_Click(object sender, EventArgs e)
         {
             if (countdowns.Count == 0) return;
 
@@ -624,7 +713,7 @@ namespace Timer
             }
         }
 
-        private void positionMenuItem_Click(object sender, EventArgs e)
+        private void PositionMenuItem_Click(object sender, EventArgs e)
         {
             ToolStripMenuItem menuItem = sender as ToolStripMenuItem;
             if (menuItem != null)
@@ -654,7 +743,7 @@ namespace Timer
             }
         }
 
-        private void scaleMenuItem_Click(object sender, EventArgs e)
+        private void ScaleMenuItem_Click(object sender, EventArgs e)
         {
             ToolStripMenuItem menuItem = sender as ToolStripMenuItem;
             if (menuItem != null)
@@ -668,9 +757,12 @@ namespace Timer
                     SaveSettings();
                 }
             }
+
+            this.Left += 0;
+            this.Top += 0;
         }
 
-        private void customScaleToolStripMenuItem_Click(object sender, EventArgs e)
+        private void CustomScaleToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 临时关闭TopMost属性，确保自定义缩放窗口可见
             this.TopMost = false;
@@ -703,7 +795,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void fontToolStripMenuItem_Click(object sender, EventArgs e)
+        private void FontToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 临时关闭TopMost属性，确保字体对话框可见
             this.TopMost = false;
@@ -726,7 +818,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void textColorToolStripMenuItem_Click(object sender, EventArgs e)
+        private void TextColorToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 临时关闭TopMost属性，确保颜色对话框可见
             this.TopMost = false;
@@ -747,7 +839,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void backgroundColorToolStripMenuItem_Click(object sender, EventArgs e)
+        private void BackgroundColorToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 临时关闭TopMost属性，确保颜色对话框可见
             this.TopMost = false;
@@ -769,7 +861,7 @@ namespace Timer
             this.TopMost = true;
         }
 
-        private void aboutToolStripMenuItem_Click(object sender, EventArgs e)
+        private void AboutToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 打开GitHub代码仓库
             try
@@ -787,13 +879,13 @@ namespace Timer
             }
         }
 
-        private void runOnStartupToolStripMenuItem_Click(object sender, EventArgs e)
+        private void RunOnStartupToolStripMenuItem_Click(object sender, EventArgs e)
         {
             SetRunOnStartup(runOnStartupToolStripMenuItem.Checked);
             SaveSettings();
         }
 
-        private void exitToolStripMenuItem_Click(object sender, EventArgs e)
+        private void ExitToolStripMenuItem_Click(object sender, EventArgs e)
         {
             // 取消事件监听
             SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
@@ -802,7 +894,7 @@ namespace Timer
             Application.Exit();
         }
 
-        private void notifyIcon_MouseClick(object sender, MouseEventArgs e)
+        private void NotifyIcon_MouseClick(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
             {
@@ -810,15 +902,6 @@ namespace Timer
                 this.WindowState = FormWindowState.Normal;
                 this.BringToFront();
             }
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            base.OnFormClosing(e);
-            // 取消事件监听
-            SystemEvents.DisplaySettingsChanged -= SystemEvents_DisplaySettingsChanged;
-
-            SaveSettings();
         }
     }
 
